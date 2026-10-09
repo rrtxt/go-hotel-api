@@ -4,7 +4,7 @@ CREATE TABLE hotel_daily_prices (
     stay_date DATE NOT NULL,
     price NUMERIC(12, 2) NOT NULL CHECK (price >= 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NULL,
 
     CONSTRAINT uq_hotel_daily_price
         UNIQUE (hotel_id, stay_date)
