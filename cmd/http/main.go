@@ -1,7 +1,7 @@
 package main
 
 import (
-	"fmt"
+	"log"
 
 	"rrtxt/go-hotel-api/internal/config"
 
@@ -9,8 +9,13 @@ import (
 )
 
 func main() {
-	db := config.InitConfig()
-	fmt.Println(db)
+	conf := config.InitConfig()
+
+	db, err := config.Connect(*conf.DB)
+	if err != nil {
+		log.Fatal("Failed connect to database: ", err)
+	}
+
 	router := gin.Default()
 	router.GET("/", func(c *gin.Context) {
 		c.JSON(200, gin.H{
