@@ -29,3 +29,12 @@ func (s *CityService) Get(ctx context.Context) ([]models.CityResponse, error) {
 
 	return responses, nil
 }
+
+func (s *CityService) GetByID(ctx context.Context, id int64) (models.CityResponse, error) {
+	city, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return models.CityResponse{}, fmt.Errorf("get city %d: %w", id, err)
+	}
+
+	return city.Response(), nil
+}

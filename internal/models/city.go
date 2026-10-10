@@ -23,3 +23,7 @@ type CityResponse struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt null.Time `json:"updated_at"`
 }
+
+type CityIDParam struct {
+	ID int64 `uri:"id" binding:"gt=0"`
+}

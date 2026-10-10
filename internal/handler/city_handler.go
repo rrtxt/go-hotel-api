@@ -1,8 +1,9 @@
 package handler
 
 import (
-	"net/http"
-
+	"rrtxt/go-hotel-api/internal/apperror"
+	"rrtxt/go-hotel-api/internal/models"
+	"rrtxt/go-hotel-api/internal/response"
 	"rrtxt/go-hotel-api/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -19,15 +20,31 @@ func NewCityHandler(service service.CityService) CityHandler {
 func (h *CityHandler) RegisterRoutes(rg *gin.RouterGroup) {
 	routes := rg.Group("cities")
 	routes.GET("", h.Get)
+	routes.GET(":id", h.GetByID)
 }
 
 func (h *CityHandler) Get(ctx *gin.Context) {
 	result, err := h.service.Get(ctx)
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err})
+		response.Error(ctx, err)
+		return
 	}
 
-	data := gin.H{"data": result}
+	response.OK(ctx, result)
+}
 
-	ctx.JSON(http.StatusOK, data)
+func (h *CityHandler) GetByID(ctx *gin.Context) {
+	var param models.CityIDParam
+	if err := ctx.ShouldBindUri(&param); err != nil {
+		response.Error(ctx, apperror.Validation(err))
+		return
+	}
+
+	result, err := h.service.GetByID(ctx, param.ID)
+	if err != nil {
+		response.Error(ctx, err)
+		return
+	}
+
+	response.OK(ctx, result)
 }
