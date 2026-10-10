@@ -39,7 +39,7 @@ func (h *HotelPriceHandler) Get(ctx *gin.Context) {
 		return
 	}
 
-	result, err := h.service.Get(ctx, param.ID, query)
+	result, err := h.service.Get(ctx.Request.Context(), param.ID, query)
 	if err != nil {
 		response.Error(ctx, err)
 		return
@@ -61,7 +61,7 @@ func (h *HotelPriceHandler) BulkUpsert(ctx *gin.Context) {
 		return
 	}
 
-	result, err := h.service.BulkUpsert(ctx, param.ID, req)
+	result, err := h.service.BulkUpsert(ctx.Request.Context(), param.ID, req)
 	if err != nil {
 		response.Error(ctx, err)
 		return
@@ -77,7 +77,7 @@ func (h *HotelPriceHandler) GetByDate(ctx *gin.Context) {
 		return
 	}
 
-	result, err := h.service.GetByDate(ctx, param.ID, param.Date)
+	result, err := h.service.GetByDate(ctx.Request.Context(), param.ID, param.Date)
 	if err != nil {
 		response.Error(ctx, err)
 		return
@@ -99,7 +99,7 @@ func (h *HotelPriceHandler) Upsert(ctx *gin.Context) {
 		return
 	}
 
-	result, err := h.service.Upsert(ctx, param.ID, param.Date, req)
+	result, err := h.service.Upsert(ctx.Request.Context(), param.ID, param.Date, req)
 	if err != nil {
 		response.Error(ctx, err)
 		return
@@ -115,7 +115,7 @@ func (h *HotelPriceHandler) Delete(ctx *gin.Context) {
 		return
 	}
 
-	if err := h.service.Delete(ctx, param.ID, param.Date); err != nil {
+	if err := h.service.Delete(ctx.Request.Context(), param.ID, param.Date); err != nil {
 		response.Error(ctx, err)
 		return
 	}

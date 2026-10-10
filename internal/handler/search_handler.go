@@ -28,7 +28,7 @@ func (h *SearchHandler) SearchHotels(ctx *gin.Context) {
 		return
 	}
 
-	result, total, err := h.service.SearchHotels(ctx, query)
+	result, total, err := h.service.SearchHotels(ctx.Request.Context(), query)
 	if err != nil {
 		response.Error(ctx, err)
 		return

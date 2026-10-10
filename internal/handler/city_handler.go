@@ -27,7 +27,7 @@ func (h *CityHandler) RegisterRoutes(rg *gin.RouterGroup) {
 }
 
 func (h *CityHandler) Get(ctx *gin.Context) {
-	result, err := h.service.Get(ctx)
+	result, err := h.service.Get(ctx.Request.Context())
 	if err != nil {
 		response.Error(ctx, err)
 		return
@@ -43,7 +43,7 @@ func (h *CityHandler) GetByID(ctx *gin.Context) {
 		return
 	}
 
-	result, err := h.service.GetByID(ctx, param.ID)
+	result, err := h.service.GetByID(ctx.Request.Context(), param.ID)
 	if err != nil {
 		response.Error(ctx, err)
 		return
@@ -59,7 +59,7 @@ func (h *CityHandler) Create(ctx *gin.Context) {
 		return
 	}
 
-	result, err := h.service.Create(ctx, req)
+	result, err := h.service.Create(ctx.Request.Context(), req)
 	if err != nil {
 		response.Error(ctx, err)
 		return
@@ -81,7 +81,7 @@ func (h *CityHandler) Update(ctx *gin.Context) {
 		return
 	}
 
-	result, err := h.service.Update(ctx, param.ID, req)
+	result, err := h.service.Update(ctx.Request.Context(), param.ID, req)
 	if err != nil {
 		response.Error(ctx, err)
 		return
@@ -97,7 +97,7 @@ func (h *CityHandler) Delete(ctx *gin.Context) {
 		return
 	}
 
-	if err := h.service.Delete(ctx, param.ID); err != nil {
+	if err := h.service.Delete(ctx.Request.Context(), param.ID); err != nil {
 		response.Error(ctx, err)
 		return
 	}

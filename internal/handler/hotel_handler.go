@@ -33,7 +33,7 @@ func (h *HotelHandler) Get(ctx *gin.Context) {
 		return
 	}
 
-	result, total, err := h.service.Get(ctx, query)
+	result, total, err := h.service.Get(ctx.Request.Context(), query)
 	if err != nil {
 		response.Error(ctx, err)
 		return
@@ -49,7 +49,7 @@ func (h *HotelHandler) GetByID(ctx *gin.Context) {
 		return
 	}
 
-	result, err := h.service.GetByID(ctx, param.ID)
+	result, err := h.service.GetByID(ctx.Request.Context(), param.ID)
 	if err != nil {
 		response.Error(ctx, err)
 		return
@@ -65,7 +65,7 @@ func (h *HotelHandler) Create(ctx *gin.Context) {
 		return
 	}
 
-	result, err := h.service.Create(ctx, req)
+	result, err := h.service.Create(ctx.Request.Context(), req)
 	if err != nil {
 		response.Error(ctx, err)
 		return
@@ -87,7 +87,7 @@ func (h *HotelHandler) Update(ctx *gin.Context) {
 		return
 	}
 
-	result, err := h.service.Update(ctx, param.ID, req)
+	result, err := h.service.Update(ctx.Request.Context(), param.ID, req)
 	if err != nil {
 		response.Error(ctx, err)
 		return
@@ -103,7 +103,7 @@ func (h *HotelHandler) Delete(ctx *gin.Context) {
 		return
 	}
 
-	if err := h.service.Delete(ctx, param.ID); err != nil {
+	if err := h.service.Delete(ctx.Request.Context(), param.ID); err != nil {
 		response.Error(ctx, err)
 		return
 	}
