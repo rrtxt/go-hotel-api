@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"log"
+	"net/http"
 
 	"rrtxt/go-hotel-api/internal/config"
 	"rrtxt/go-hotel-api/internal/handler"
@@ -19,6 +21,7 @@ func main() {
 		log.Fatal("Failed connect to database: ", err)
 	}
 
+	gin.SetMode(conf.Server.Mode)
 	router := gin.Default()
 
 	// City
@@ -39,5 +42,16 @@ func main() {
 		})
 	})
 
-	router.Run()
+	server := &http.Server{
+		Addr:         conf.Server.Addr(),
+		Handler:      router,
+		ReadTimeout:  conf.Server.ReadTimeout,
+		WriteTimeout: conf.Server.WriteTimeout,
+		IdleTimeout:  conf.Server.IdleTimeout,
+	}
+
+	log.Printf("Server listening on %s (mode=%s)", server.Addr, conf.Server.Mode)
+	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal("Server failed: ", err)
+	}
 }
