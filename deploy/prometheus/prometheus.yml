@@ -1,0 +1,22 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: api
+    static_configs:
+      - targets: ["api:8080"]
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+    # Containers carry no compose labels here, so derive the service name from the image:
+    # docker.io/library/hotel-loadtest-api:latest -> api, docker.io/library/postgres:17 -> postgres
+    metric_relabel_configs:
+      - source_labels: [image]
+        regex: (?:.*/)?(?:hotel-loadtest-)?([^/:]+)(?::.*)?
+        target_label: service
