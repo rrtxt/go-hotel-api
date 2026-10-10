@@ -12,6 +12,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
+	"github.com/shopspring/decimal"
 )
 
 const pqForeignKeyViolation = "23503"
@@ -182,6 +183,84 @@ func (r *HotelRepo) SoftDelete(ctx context.Context, id int64) error {
 	}
 
 	return nil
+}
+
+func (r *HotelRepo) Search(ctx context.Context, filter models.HotelSearchFilter) ([]models.HotelSearchResult, int64, error) {
+	if !filter.SortOrder.IsValid() {
+		return nil, 0, fmt.Errorf("invalid sort order %q", filter.SortOrder)
+	}
+
+	query := fmt.Sprintf(`
+	WITH priced AS (
+		SELECT
+			h.id,
+			h.name,
+			c.id AS city_id,
+			c.name AS city_name,
+			SUM(p.price) AS total_price,
+			ROUND(SUM(p.price) / COUNT(*), 2) AS avg_nightly_price
+		FROM cities c
+		JOIN hotels h
+			ON h.city_id = c.id
+			AND h.deleted_at IS NULL
+		JOIN hotel_daily_prices p
+			ON p.hotel_id = h.id
+			AND p.stay_date >= $2::date
+			AND p.stay_date < $3::date
+		WHERE c.deleted_at IS NULL
+			AND c.name ILIKE $1
+		GROUP BY h.id, c.id
+		HAVING COUNT(*) = $4
+	)
+	SELECT
+		id,
+		name,
+		city_id,
+		city_name,
+		total_price,
+		avg_nightly_price,
+		COUNT(*) OVER () AS total_count
+	FROM priced
+	WHERE ($5::numeric IS NULL OR avg_nightly_price >= $5::numeric)
+		AND ($6::numeric IS NULL OR avg_nightly_price <= $6::numeric)
+	ORDER BY avg_nightly_price %s, id ASC
+	LIMIT $7 OFFSET $8
+	`, filter.SortOrder)
+
+	args := []any{
+		"%" + escapeLike(filter.Location) + "%",
+		filter.CheckIn,
+		filter.CheckOut,
+		filter.Nights,
+		nullableDecimal(filter.MinPrice),
+		nullableDecimal(filter.MaxPrice),
+		filter.Limit,
+		filter.Offset,
+	}
+
+	var results []models.HotelSearchResult
+	err := r.db.SelectContext(ctx, &results, query, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	var total int64
+	if len(results) > 0 {
+		total = results[0].TotalCount
+	}
+
+	return results, total, nil
+}
+
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+func nullableDecimal(d *decimal.Decimal) any {
+	if d == nil {
+		return nil
+	}
+	return *d
 }
 
 func mapHotelWriteError(err error) error {

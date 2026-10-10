@@ -42,6 +42,11 @@ func main() {
 	hotelPriceHandler := handler.NewHotelPriceHandler(hotelPriceService)
 	hotelPriceHandler.RegisterRoutes(&router.RouterGroup)
 
+	// Search
+	searchService := service.NewSearchService(hotelRepo)
+	searchHandler := handler.NewSearchHandler(searchService)
+	searchHandler.RegisterRoutes(&router.RouterGroup)
+
 	router.GET("/", func(c *gin.Context) {
 		c.JSON(200, gin.H{
 			"message": "Hello world",
