@@ -126,6 +126,46 @@ func (r *HotelRepo) Create(ctx context.Context, name string, cityID int64) (mode
 	return hotel, nil
 }
 
+func (r *HotelRepo) BulkCreate(ctx context.Context, hotels []models.NewHotel) ([]models.Hotel, error) {
+	if len(hotels) == 0 {
+		return []models.Hotel{}, nil
+	}
+
+	names := make([]string, 0, len(hotels))
+	cityIDs := make([]int64, 0, len(hotels))
+	for _, hotel := range hotels {
+		names = append(names, hotel.Name)
+		cityIDs = append(cityIDs, hotel.CityID)
+	}
+
+	query := `
+	WITH inserted AS (
+		INSERT INTO hotels (name, city_id)
+		SELECT *
+		FROM unnest($1::text[], $2::bigint[])
+		RETURNING id, name, city_id, created_at, updated_at
+	)
+	SELECT
+		i.id,
+		i.name,
+		i.city_id,
+		c.name AS city_name,
+		i.created_at,
+		i.updated_at
+	FROM inserted i
+	JOIN cities c ON c.id = i.city_id
+	ORDER BY i.id
+	`
+
+	var result []models.Hotel
+	err := r.db.SelectContext(ctx, &result, query, pq.Array(names), pq.Array(cityIDs))
+	if err != nil {
+		return nil, mapHotelWriteError(err)
+	}
+
+	return result, nil
+}
+
 func (r *HotelRepo) Update(ctx context.Context, id int64, name string, cityID int64) (models.Hotel, error) {
 	query := `
 	WITH updated AS (

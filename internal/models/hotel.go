@@ -42,6 +42,11 @@ type HotelCityResponse struct {
 	Name string `json:"name"`
 }
 
+type NewHotel struct {
+	Name   string
+	CityID int64
+}
+
 type HotelIDParam struct {
 	ID int64 `uri:"id" binding:"gt=0"`
 }

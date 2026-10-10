@@ -9,6 +9,7 @@ import (
 	"rrtxt/go-hotel-api/internal/models"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 )
 
 type CityRepo struct {
@@ -81,6 +82,35 @@ func (r *CityRepo) Create(ctx context.Context, name string) (models.City, error)
 	}
 
 	return city, nil
+}
+
+func (r *CityRepo) BulkCreate(ctx context.Context, names []string) ([]models.City, error) {
+	if len(names) == 0 {
+		return []models.City{}, nil
+	}
+
+	query := `
+	WITH inserted AS (
+		INSERT INTO cities (name)
+		SELECT unnest($1::text[])
+		RETURNING
+			id,
+			name,
+			created_at,
+			updated_at
+	)
+	SELECT *
+	FROM inserted
+	ORDER BY id
+	`
+
+	var cities []models.City
+	err := r.db.SelectContext(ctx, &cities, query, pq.Array(names))
+	if err != nil {
+		return nil, err
+	}
+
+	return cities, nil
 }
 
 func (r *CityRepo) Update(ctx context.Context, id int64, name string) (models.City, error) {
