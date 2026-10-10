@@ -10,7 +10,6 @@ import (
 const DateLayout = "2006-01-02"
 
 type HotelDailyPrice struct {
-	ID        int64           `db:"id"`
 	HotelID   int64           `db:"hotel_id"`
 	StayDate  time.Time       `db:"stay_date"`
 	Price     decimal.Decimal `db:"price"`
@@ -20,7 +19,6 @@ type HotelDailyPrice struct {
 
 func (p HotelDailyPrice) Response() HotelDailyPriceResponse {
 	return HotelDailyPriceResponse{
-		ID:        p.ID,
 		HotelID:   p.HotelID,
 		StayDate:  p.StayDate.Format(DateLayout),
 		Price:     p.Price,
@@ -30,7 +28,6 @@ func (p HotelDailyPrice) Response() HotelDailyPriceResponse {
 }
 
 type HotelDailyPriceResponse struct {
-	ID        int64           `json:"id"`
 	HotelID   int64           `json:"hotel_id"`
 	StayDate  string          `json:"stay_date"`
 	Price     decimal.Decimal `json:"price"`

@@ -24,7 +24,6 @@ func NewHotelPriceRepo(db *sqlx.DB) HotelPriceRepo {
 func (r *HotelPriceRepo) FindByDateRange(ctx context.Context, hotelID int64, from, to string) ([]models.HotelDailyPrice, error) {
 	query := `
 	SELECT
-		id,
 		hotel_id,
 		stay_date,
 		price,
@@ -48,7 +47,6 @@ func (r *HotelPriceRepo) FindByDateRange(ctx context.Context, hotelID int64, fro
 func (r *HotelPriceRepo) FindByDate(ctx context.Context, hotelID int64, date string) (models.HotelDailyPrice, error) {
 	query := `
 	SELECT
-		id,
 		hotel_id,
 		stay_date,
 		price,
@@ -80,7 +78,6 @@ func (r *HotelPriceRepo) Upsert(ctx context.Context, hotelID int64, date string,
 		price = EXCLUDED.price,
 		updated_at = NOW()
 	RETURNING
-		id,
 		hotel_id,
 		stay_date,
 		price,
@@ -108,7 +105,6 @@ func (r *HotelPriceRepo) UpsertRange(ctx context.Context, hotelID int64, from, t
 			price = EXCLUDED.price,
 			updated_at = NOW()
 		RETURNING
-			id,
 			hotel_id,
 			stay_date,
 			price,
