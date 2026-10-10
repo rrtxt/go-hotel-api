@@ -1,10 +1,13 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -32,18 +35,23 @@ func (c ServerConfig) Addr() string {
 }
 
 type DBConfig struct {
-	Driver   string
-	Host     string
-	Port     string
-	User     string
-	Password string
-	Name     string
+	Driver          string
+	Host            string
+	Port            string
+	User            string
+	Password        string
+	Name            string
+	MaxOpenConns    int
+	MaxIdleConns    int
+	ConnMaxLifetime time.Duration
 }
 
 func InitConfig() Config {
 	err := godotenv.Load()
-	if err != nil {
-		log.Fatal("Error loading .env file")
+	if errors.Is(err, fs.ErrNotExist) {
+		log.Print("No .env file found, using environment variables only")
+	} else if err != nil {
+		log.Fatalf("Error loading .env file: %s", err.Error())
 	}
 
 	serverConf := ServerConfig{
@@ -62,12 +70,15 @@ func InitConfig() Config {
 	}
 
 	dbconf := DBConfig{
-		Driver:   os.Getenv("DB_DRIVER"),
-		Host:     os.Getenv("DB_HOST"),
-		Port:     os.Getenv("DB_PORT"),
-		Name:     os.Getenv("DB_NAME"),
-		User:     os.Getenv("DB_USER"),
-		Password: os.Getenv("DB_PASSWORD"),
+		Driver:          os.Getenv("DB_DRIVER"),
+		Host:            os.Getenv("DB_HOST"),
+		Port:            os.Getenv("DB_PORT"),
+		Name:            os.Getenv("DB_NAME"),
+		User:            os.Getenv("DB_USER"),
+		Password:        os.Getenv("DB_PASSWORD"),
+		MaxOpenConns:    getEnvInt("DB_MAX_OPEN_CONNS", 25),
+		MaxIdleConns:    getEnvInt("DB_MAX_IDLE_CONNS", 25),
+		ConnMaxLifetime: getEnvDuration("DB_CONN_MAX_LIFETIME", 5*time.Minute),
 	}
 
 	return Config{Server: &serverConf, DB: &dbconf}
@@ -93,6 +104,19 @@ func getEnvDuration(key string, fallback time.Duration) time.Duration {
 	return d
 }
 
+func getEnvInt(key string, fallback int) int {
+	value, ok := os.LookupEnv(key)
+	if !ok || value == "" {
+		return fallback
+	}
+
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 0 {
+		log.Fatalf("Invalid %s %q: must be a non-negative integer", key, value)
+	}
+	return n
+}
+
 func Connect(cfg DBConfig) (*sqlx.DB, error) {
 	dsn := fmt.Sprintf(
 		"host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
@@ -107,6 +131,10 @@ func Connect(cfg DBConfig) (*sqlx.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connect to database: %w", err)
 	}
+
+	db.SetMaxOpenConns(cfg.MaxOpenConns)
+	db.SetMaxIdleConns(cfg.MaxIdleConns)
+	db.SetConnMaxLifetime(cfg.ConnMaxLifetime)
 
 	return db, nil
 }
