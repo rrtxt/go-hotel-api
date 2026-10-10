@@ -22,7 +22,7 @@ func main() {
 	router := gin.Default()
 
 	// City
-	cityRepo := repository.NewCityRepo(*db)
+	cityRepo := repository.NewCityRepo(db)
 	cityService := service.NewCityService(cityRepo)
 	cityHandler := handler.NewCityHandler(cityService)
 	cityHandler.RegisterRoutes(&router.RouterGroup)
