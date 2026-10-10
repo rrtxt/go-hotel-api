@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 
 	"rrtxt/go-hotel-api/internal/models"
 	"rrtxt/go-hotel-api/internal/repository"
@@ -18,13 +19,12 @@ func NewCityService(repo repository.CityRepo) CityService {
 func (s *CityService) Get(ctx context.Context) ([]models.CityResponse, error) {
 	cities, err := s.repo.FindAll(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("find all cities: %w", err)
 	}
 
-	var responses []models.CityResponse
+	responses := make([]models.CityResponse, 0, len(cities))
 	for _, city := range cities {
-		response := city.Response()
-		responses = append(responses, response)
+		responses = append(responses, city.Response())
 	}
 
 	return responses, nil

@@ -12,8 +12,8 @@ type CityRepo struct {
 	db *sqlx.DB
 }
 
-func NewCityRepo(db sqlx.DB) CityRepo {
-	return CityRepo{db: &db}
+func NewCityRepo(db *sqlx.DB) CityRepo {
+	return CityRepo{db: db}
 }
 
 func (r *CityRepo) FindAll(ctx context.Context) ([]models.City, error) {
