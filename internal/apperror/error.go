@@ -16,6 +16,7 @@ const (
 	CodeForbidden    = "FORBIDDEN"
 	CodeNotFound     = "NOT_FOUND"
 	CodeConflict     = "CONFLICT"
+	CodeTimeout      = "TIMEOUT"
 	CodeInternal     = "INTERNAL_ERROR"
 )
 
@@ -62,6 +63,7 @@ var (
 	ErrForbidden    = &AppError{Code: CodeForbidden}
 	ErrNotFound     = &AppError{Code: CodeNotFound}
 	ErrConflict     = &AppError{Code: CodeConflict}
+	ErrTimeout      = &AppError{Code: CodeTimeout}
 	ErrInternal     = &AppError{Code: CodeInternal}
 )
 
@@ -93,6 +95,11 @@ func NotFound(message string) *AppError {
 
 func Conflict(message string) *AppError {
 	return New(http.StatusConflict, CodeConflict, message)
+}
+
+// Timeout reports that the server gave up on a request that took too long.
+func Timeout(message string) *AppError {
+	return New(http.StatusServiceUnavailable, CodeTimeout, message)
 }
 
 // Internal hides the cause from clients behind a generic message.

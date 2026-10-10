@@ -22,12 +22,13 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	Host         string
-	Port         string
-	Mode         string
-	ReadTimeout  time.Duration
-	WriteTimeout time.Duration
-	IdleTimeout  time.Duration
+	Host          string
+	Port          string
+	Mode          string
+	ReadTimeout   time.Duration
+	WriteTimeout  time.Duration
+	IdleTimeout   time.Duration
+	SearchTimeout time.Duration
 }
 
 func (c ServerConfig) Addr() string {
@@ -55,18 +56,23 @@ func InitConfig() Config {
 	}
 
 	serverConf := ServerConfig{
-		Host:         getEnv("SERVER_HOST", ""),
-		Port:         getEnv("SERVER_PORT", "8080"),
-		Mode:         getEnv("SERVER_MODE", gin.DebugMode),
-		ReadTimeout:  getEnvDuration("SERVER_READ_TIMEOUT", 10*time.Second),
-		WriteTimeout: getEnvDuration("SERVER_WRITE_TIMEOUT", 10*time.Second),
-		IdleTimeout:  getEnvDuration("SERVER_IDLE_TIMEOUT", 60*time.Second),
+		Host:          getEnv("SERVER_HOST", ""),
+		Port:          getEnv("SERVER_PORT", "8080"),
+		Mode:          getEnv("SERVER_MODE", gin.DebugMode),
+		ReadTimeout:   getEnvDuration("SERVER_READ_TIMEOUT", 10*time.Second),
+		WriteTimeout:  getEnvDuration("SERVER_WRITE_TIMEOUT", 10*time.Second),
+		IdleTimeout:   getEnvDuration("SERVER_IDLE_TIMEOUT", 60*time.Second),
+		SearchTimeout: getEnvDuration("SEARCH_TIMEOUT", 5*time.Second),
 	}
 
 	switch serverConf.Mode {
 	case gin.DebugMode, gin.ReleaseMode, gin.TestMode:
 	default:
 		log.Fatalf("Invalid SERVER_MODE %q: must be one of debug, release, test", serverConf.Mode)
+	}
+
+	if serverConf.SearchTimeout <= 0 || serverConf.SearchTimeout >= serverConf.WriteTimeout {
+		log.Fatalf("Invalid SEARCH_TIMEOUT %s: must be greater than 0 and less than SERVER_WRITE_TIMEOUT (%s)", serverConf.SearchTimeout, serverConf.WriteTimeout)
 	}
 
 	dbconf := DBConfig{

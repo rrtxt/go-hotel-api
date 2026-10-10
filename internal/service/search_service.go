@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -17,10 +18,11 @@ const maxStayNights = 30
 
 type SearchService struct {
 	hotelRepo repository.HotelRepo
+	timeout   time.Duration
 }
 
-func NewSearchService(hotelRepo repository.HotelRepo) SearchService {
-	return SearchService{hotelRepo: hotelRepo}
+func NewSearchService(hotelRepo repository.HotelRepo, timeout time.Duration) SearchService {
+	return SearchService{hotelRepo: hotelRepo, timeout: timeout}
 }
 
 func (s *SearchService) SearchHotels(ctx context.Context, query models.SearchHotelsQuery) ([]models.HotelSearchResponse, int64, error) {
@@ -81,7 +83,13 @@ func (s *SearchService) SearchHotels(ctx context.Context, query models.SearchHot
 		Offset:    (query.Page - 1) * query.Limit,
 	}
 
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+
 	results, total, err := s.hotelRepo.Search(ctx, filter)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil, 0, apperror.Timeout("search took too long, please try again").Wrap(err)
+	}
 	if err != nil {
 		return nil, 0, fmt.Errorf("search hotels: %w", err)
 	}

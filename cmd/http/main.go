@@ -68,7 +68,7 @@ func main() {
 	hotelPriceHandler.RegisterRoutes(&router.RouterGroup)
 
 	// Search
-	searchService := service.NewSearchService(hotelRepo)
+	searchService := service.NewSearchService(hotelRepo, conf.Server.SearchTimeout)
 	searchHandler := handler.NewSearchHandler(searchService)
 	searchHandler.RegisterRoutes(&router.RouterGroup)
 
