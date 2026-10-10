@@ -101,6 +101,7 @@ func main() {
 	seed := flag.Int64("seed", 42, "random seed, the same seed produces the same data")
 	chunk := flag.Int64("chunk", 5000, "number of hotels per INSERT statement")
 	reset := flag.Bool("reset", false, "delete all existing prices before seeding")
+	maintenanceMem := flag.String("maintenance-work-mem", "1GB", "maintenance_work_mem used to rebuild the primary key")
 	flag.Parse()
 
 	fromDate, err := time.Parse(models.DateLayout, *from)
@@ -142,12 +143,12 @@ func main() {
 	}
 	defer conn.Close()
 
-	if err := run(ctx, conn, *from, *to, *gapRate, peakDates, *seed, *chunk, *reset); err != nil {
+	if err := run(ctx, conn, *from, *to, *gapRate, peakDates, *seed, *chunk, *reset, *maintenanceMem); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(ctx context.Context, conn *sql.Conn, from, to string, gapRate float64, peakDates []string, seed, chunk int64, reset bool) (err error) {
+func run(ctx context.Context, conn *sql.Conn, from, to string, gapRate float64, peakDates []string, seed, chunk int64, reset bool, maintenanceMem string) (err error) {
 	var minID, maxID sql.NullInt64
 	err = conn.QueryRowContext(ctx, `SELECT MIN(id), MAX(id) FROM hotels WHERE deleted_at IS NULL`).Scan(&minID, &maxID)
 	if err != nil {
@@ -174,7 +175,7 @@ func run(ctx context.Context, conn *sql.Conn, from, to string, gapRate float64, 
 
 	for _, setting := range []string{
 		`SET synchronous_commit = off`,
-		`SET maintenance_work_mem = '1GB'`,
+		fmt.Sprintf(`SET maintenance_work_mem = %s`, pq.QuoteLiteral(maintenanceMem)),
 	} {
 		if _, err := conn.ExecContext(ctx, setting); err != nil {
 			return fmt.Errorf("%s: %w", setting, err)
