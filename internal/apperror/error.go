@@ -140,6 +140,9 @@ func validationMessage(fe validator.FieldError) string {
 	case "oneof":
 		return "must be one of: " + fe.Param()
 	case "datetime":
+		if fe.Param() == "2006-01-02" {
+			return "must be a date in YYYY-MM-DD format"
+		}
 		return "must match format " + fe.Param()
 	default:
 		return "failed on '" + fe.Tag() + "' validation"
