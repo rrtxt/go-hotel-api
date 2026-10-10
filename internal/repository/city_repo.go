@@ -21,12 +21,13 @@ func NewCityRepo(db *sqlx.DB) CityRepo {
 
 func (r *CityRepo) FindAll(ctx context.Context) ([]models.City, error) {
 	query := `
-	SELECT 
+	SELECT
 		id,
 		name,
 		created_at,
 		updated_at
 	FROM cities
+	WHERE deleted_at IS NULL
 	`
 
 	var cities []models.City
@@ -47,6 +48,7 @@ func (r *CityRepo) FindByID(ctx context.Context, id int64) (models.City, error) 
 		updated_at
 	FROM cities
 	WHERE id = $1
+		AND deleted_at IS NULL
 	`
 
 	var city models.City
@@ -59,4 +61,94 @@ func (r *CityRepo) FindByID(ctx context.Context, id int64) (models.City, error) 
 	}
 
 	return city, nil
+}
+
+func (r *CityRepo) Create(ctx context.Context, name string) (models.City, error) {
+	query := `
+	INSERT INTO cities (name)
+	VALUES ($1)
+	RETURNING
+		id,
+		name,
+		created_at,
+		updated_at
+	`
+
+	var city models.City
+	err := r.db.GetContext(ctx, &city, query, name)
+	if err != nil {
+		return city, err
+	}
+
+	return city, nil
+}
+
+func (r *CityRepo) Update(ctx context.Context, id int64, name string) (models.City, error) {
+	query := `
+	UPDATE cities
+	SET
+		name = $1,
+		updated_at = NOW()
+	WHERE id = $2
+		AND deleted_at IS NULL
+	RETURNING
+		id,
+		name,
+		created_at,
+		updated_at
+	`
+
+	var city models.City
+	err := r.db.GetContext(ctx, &city, query, name, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return city, apperror.NotFound("city not found").Wrap(err)
+	}
+	if err != nil {
+		return city, err
+	}
+
+	return city, nil
+}
+
+func (r *CityRepo) SoftDelete(ctx context.Context, id int64) error {
+	query := `
+	UPDATE cities
+	SET deleted_at = NOW()
+	WHERE id = $1
+		AND deleted_at IS NULL
+	`
+
+	result, err := r.db.ExecContext(ctx, query, id)
+	if err != nil {
+		return err
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return apperror.NotFound("city not found")
+	}
+
+	return nil
+}
+
+func (r *CityRepo) HasActiveHotels(ctx context.Context, id int64) (bool, error) {
+	query := `
+	SELECT EXISTS (
+		SELECT 1
+		FROM hotels
+		WHERE city_id = $1
+			AND deleted_at IS NULL
+	)
+	`
+
+	var exists bool
+	err := r.db.GetContext(ctx, &exists, query, id)
+	if err != nil {
+		return false, err
+	}
+
+	return exists, nil
 }

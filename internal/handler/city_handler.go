@@ -21,6 +21,9 @@ func (h *CityHandler) RegisterRoutes(rg *gin.RouterGroup) {
 	routes := rg.Group("cities")
 	routes.GET("", h.Get)
 	routes.GET(":id", h.GetByID)
+	routes.POST("", h.Create)
+	routes.PUT(":id", h.Update)
+	routes.DELETE(":id", h.Delete)
 }
 
 func (h *CityHandler) Get(ctx *gin.Context) {
@@ -47,4 +50,57 @@ func (h *CityHandler) GetByID(ctx *gin.Context) {
 	}
 
 	response.OK(ctx, result)
+}
+
+func (h *CityHandler) Create(ctx *gin.Context) {
+	var req models.CreateCityRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		response.Error(ctx, apperror.Validation(err))
+		return
+	}
+
+	result, err := h.service.Create(ctx, req)
+	if err != nil {
+		response.Error(ctx, err)
+		return
+	}
+
+	response.Created(ctx, result)
+}
+
+func (h *CityHandler) Update(ctx *gin.Context) {
+	var param models.CityIDParam
+	if err := ctx.ShouldBindUri(&param); err != nil {
+		response.Error(ctx, apperror.Validation(err))
+		return
+	}
+
+	var req models.UpdateCityRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		response.Error(ctx, apperror.Validation(err))
+		return
+	}
+
+	result, err := h.service.Update(ctx, param.ID, req)
+	if err != nil {
+		response.Error(ctx, err)
+		return
+	}
+
+	response.OK(ctx, result)
+}
+
+func (h *CityHandler) Delete(ctx *gin.Context) {
+	var param models.CityIDParam
+	if err := ctx.ShouldBindUri(&param); err != nil {
+		response.Error(ctx, apperror.Validation(err))
+		return
+	}
+
+	if err := h.service.Delete(ctx, param.ID); err != nil {
+		response.Error(ctx, err)
+		return
+	}
+
+	response.NoContent(ctx)
 }

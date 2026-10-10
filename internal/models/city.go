@@ -11,10 +11,16 @@ type City struct {
 	Name      string    `db:"name"`
 	CreatedAt time.Time `db:"created_at"`
 	UpdatedAt null.Time `db:"updated_at"`
+	DeletedAt null.Time `db:"deleted_at"`
 }
 
 func (c City) Response() CityResponse {
-	return CityResponse(c)
+	return CityResponse{
+		ID:        c.ID,
+		Name:      c.Name,
+		CreatedAt: c.CreatedAt,
+		UpdatedAt: c.UpdatedAt,
+	}
 }
 
 type CityResponse struct {
@@ -26,4 +32,12 @@ type CityResponse struct {
 
 type CityIDParam struct {
 	ID int64 `uri:"id" binding:"gt=0"`
+}
+
+type CreateCityRequest struct {
+	Name string `json:"name" binding:"required,max=255"`
+}
+
+type UpdateCityRequest struct {
+	Name string `json:"name" binding:"required,max=255"`
 }
