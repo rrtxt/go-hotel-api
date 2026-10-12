@@ -42,6 +42,33 @@ services:
           cpus: "2"
           memory: 1536m
 
+  redis:
+    image: redis:8-alpine
+    # Pure cache: no persistence, so every run starts cold, and evict the least
+    # recently used keys instead of failing writes once maxmemory is reached.
+    command:
+      - redis-server
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    ports:
+      - "56379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 192m
+
   migrate:
     image: migrate/migrate:latest
     command:
@@ -70,11 +97,16 @@ services:
       DB_MAX_OPEN_CONNS: "25"
       DB_MAX_IDLE_CONNS: "25"
       DB_CONN_MAX_LIFETIME: 5m
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_DB: "0"
     ports:
       - "8088:8080"
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
     deploy:
       resources:
         limits:
