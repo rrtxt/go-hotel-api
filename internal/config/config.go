@@ -14,11 +14,13 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
+	"github.com/redis/go-redis/v9"
 )
 
 type Config struct {
 	Server *ServerConfig
 	DB     *DBConfig
+	Redis  *RedisConfig
 }
 
 type ServerConfig struct {
@@ -45,6 +47,20 @@ type DBConfig struct {
 	MaxOpenConns    int
 	MaxIdleConns    int
 	ConnMaxLifetime time.Duration
+}
+
+type RedisConfig struct {
+	Host         string
+	Port         string
+	DB           int
+	Password     string
+	DialTimeout  time.Duration
+	ReadTimeout  time.Duration
+	WriteTimeout time.Duration
+}
+
+func (c RedisConfig) Addr() string {
+	return net.JoinHostPort(c.Host, c.Port)
 }
 
 func InitConfig() Config {
@@ -87,7 +103,19 @@ func InitConfig() Config {
 		ConnMaxLifetime: getEnvDuration("DB_CONN_MAX_LIFETIME", 5*time.Minute),
 	}
 
-	return Config{Server: &serverConf, DB: &dbconf}
+	// The cache is optional, so keep its timeouts short: a dead Redis must not
+	// eat the SEARCH_TIMEOUT budget before the query falls back to Postgres.
+	redisConf := RedisConfig{
+		Host:         getEnv("REDIS_HOST", "localhost"),
+		Port:         getEnv("REDIS_PORT", "6379"),
+		DB:           getEnvInt("REDIS_DB", 0),
+		Password:     os.Getenv("REDIS_PASSWORD"),
+		DialTimeout:  getEnvDuration("REDIS_DIAL_TIMEOUT", 200*time.Millisecond),
+		ReadTimeout:  getEnvDuration("REDIS_READ_TIMEOUT", 100*time.Millisecond),
+		WriteTimeout: getEnvDuration("REDIS_WRITE_TIMEOUT", 100*time.Millisecond),
+	}
+
+	return Config{Server: &serverConf, DB: &dbconf, Redis: &redisConf}
 }
 
 func getEnv(key, fallback string) string {
@@ -143,4 +171,16 @@ func Connect(cfg DBConfig) (*sqlx.DB, error) {
 	db.SetConnMaxLifetime(cfg.ConnMaxLifetime)
 
 	return db, nil
+}
+
+func ConnectRedis(cfg RedisConfig) *redis.Client {
+	return redis.NewClient(&redis.Options{
+		Addr:         cfg.Addr(),
+		Password:     cfg.Password,
+		DB:           cfg.DB,
+		Protocol:     2,
+		DialTimeout:  cfg.DialTimeout,
+		ReadTimeout:  cfg.ReadTimeout,
+		WriteTimeout: cfg.WriteTimeout,
+	})
 }

@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"rrtxt/go-hotel-api/internal/cache"
 	"rrtxt/go-hotel-api/internal/config"
 	"rrtxt/go-hotel-api/internal/handler"
 	"rrtxt/go-hotel-api/internal/metrics"
@@ -27,6 +28,9 @@ func main() {
 	}
 
 	defer db.Close()
+
+	redis := config.ConnectRedis(*conf.Redis)
+	defer redis.Close()
 
 	metrics.RegisterDB(db.DB, "hotel_api")
 
@@ -68,7 +72,8 @@ func main() {
 	hotelPriceHandler.RegisterRoutes(&router.RouterGroup)
 
 	// Search
-	searchService := service.NewSearchService(hotelRepo, conf.Server.SearchTimeout)
+	searchCache := cache.NewSearchCache(redis)
+	searchService := service.NewSearchService(hotelRepo, searchCache, conf.Server.SearchTimeout)
 	searchHandler := handler.NewSearchHandler(searchService)
 	searchHandler.RegisterRoutes(&router.RouterGroup)
 

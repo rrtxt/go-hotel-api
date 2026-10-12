@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
 	"rrtxt/go-hotel-api/internal/apperror"
+	"rrtxt/go-hotel-api/internal/cache"
 	"rrtxt/go-hotel-api/internal/models"
 	"rrtxt/go-hotel-api/internal/repository"
 
@@ -18,11 +20,12 @@ const maxStayNights = 30
 
 type SearchService struct {
 	hotelRepo repository.HotelRepo
+	cache     cache.SearchCache
 	timeout   time.Duration
 }
 
-func NewSearchService(hotelRepo repository.HotelRepo, timeout time.Duration) SearchService {
-	return SearchService{hotelRepo: hotelRepo, timeout: timeout}
+func NewSearchService(hotelRepo repository.HotelRepo, cache cache.SearchCache, timeout time.Duration) SearchService {
+	return SearchService{hotelRepo: hotelRepo, cache: cache, timeout: timeout}
 }
 
 func (s *SearchService) SearchHotels(ctx context.Context, query models.SearchHotelsQuery) ([]models.HotelSearchResponse, int64, error) {
@@ -86,12 +89,30 @@ func (s *SearchService) SearchHotels(ctx context.Context, query models.SearchHot
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 
-	results, total, err := s.hotelRepo.Search(ctx, filter)
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return nil, 0, apperror.Timeout("search took too long, please try again").Wrap(err)
-	}
+	cacheData, err := s.cache.Get(ctx, query)
 	if err != nil {
-		return nil, 0, fmt.Errorf("search hotels: %w", err)
+		log.Printf("Fetch cache failed: %v", err)
+	}
+
+	var results []models.HotelSearchResult
+	var total int64
+	if cacheData != nil {
+		results = cacheData.Results
+		total = cacheData.Count
+
+	} else {
+		results, total, err = s.hotelRepo.Search(ctx, filter)
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, 0, apperror.Timeout("search took too long, please try again").Wrap(err)
+		}
+		if err != nil {
+			return nil, 0, fmt.Errorf("search hotels: %w", err)
+		}
+
+		err := s.cache.Set(ctx, query, results, total, 300*time.Second)
+		if err != nil {
+			log.Printf("put cache failed: %v", err)
+		}
 	}
 
 	responses := make([]models.HotelSearchResponse, 0, len(results))

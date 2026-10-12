@@ -19,15 +19,15 @@ type SearchHotelsQuery struct {
 }
 
 type HotelSearchFilter struct {
-	Location  string
-	CheckIn   string
-	CheckOut  string
-	Nights    int
-	MinPrice  *decimal.Decimal
-	MaxPrice  *decimal.Decimal
-	SortOrder SortOrder
-	Limit     int
-	Offset    int
+	Location  string           `json:"location"`
+	CheckIn   string           `json:"check_in"`
+	CheckOut  string           `json:"check_out"`
+	Nights    int              `json:"nights"`
+	MinPrice  *decimal.Decimal `json:"min_price"`
+	MaxPrice  *decimal.Decimal `json:"max_price"`
+	SortOrder SortOrder        `json:"sort_order"`
+	Limit     int              `json:"limit"`
+	Offset    int              `json:"offset"`
 }
 
 type HotelSearchResult struct {
