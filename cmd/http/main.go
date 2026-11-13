@@ -73,7 +73,7 @@ func main() {
 
 	// Search
 	searchCache := cache.NewSearchCache(redis)
-	searchService := service.NewSearchService(hotelRepo, searchCache, conf.Server.SearchTimeout)
+	searchService := service.NewSearchService(hotelRepo, cityRepo, searchCache, conf.Server.SearchTimeout)
 	searchHandler := handler.NewSearchHandler(searchService)
 	searchHandler.RegisterRoutes(&router.RouterGroup)
 
