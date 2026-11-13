@@ -49,7 +49,7 @@ services:
     command:
       - redis-server
       - --maxmemory
-      - 128mb
+      - 1gb
       - --maxmemory-policy
       - allkeys-lru
       - --save
@@ -67,7 +67,7 @@ services:
       resources:
         limits:
           cpus: "1"
-          memory: 192m
+          memory: 1280m
 
   migrate:
     image: migrate/migrate:latest
@@ -110,8 +110,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "1"
-          memory: 256m
+          cpus: "2"
+          memory: 512m
 
   postgres-exporter:
     image: prometheuscommunity/postgres-exporter:latest

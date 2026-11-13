@@ -35,6 +35,7 @@ COMPOSE ?= docker compose
 PRICE_FROM ?= 2026-10-01
 PRICE_TO ?= 2027-09-30
 profile ?= load
+dates ?= realistic
 script ?= search.js
 
 docker-up:
@@ -50,4 +51,4 @@ docker-seed:
 	$(COMPOSE) exec postgres psql -U postgres -d hotel-api -c "VACUUM ANALYZE"
 
 loadtest:
-	$(COMPOSE) --profile loadtest run --rm -e PROFILE=$(profile) k6 run -o experimental-prometheus-rw $(script)
+	$(COMPOSE) --profile loadtest run --rm -e PROFILE=$(profile) -e DATE_MIX=$(dates) k6 run -o experimental-prometheus-rw $(script)
