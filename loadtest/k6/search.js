@@ -4,6 +4,13 @@ import { check } from 'k6';
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8088';
 const PROFILE = __ENV.PROFILE || 'load';
 const MAX_HOTEL_ID = Number(__ENV.MAX_HOTEL_ID || 70000);
+// realistic: check-ins cluster on the next few weeks and weekends, which is what
+// lets a cache help. uniform: every date and stay length is equally likely, like
+// the runs before 2026-11-13.
+const DATE_MIX = __ENV.DATE_MIX || 'realistic';
+if (DATE_MIX !== 'realistic' && DATE_MIX !== 'uniform') {
+  throw new Error(`DATE_MIX must be realistic or uniform, got ${DATE_MIX}`);
+}
 // Tags every metric so each run can be picked separately in the k6 Grafana dashboard.
 const TESTID = __ENV.TESTID || `${PROFILE}-${new Date().toISOString().slice(0, 19)}`;
 
@@ -31,7 +38,7 @@ const profiles = {
 };
 
 export const options = {
-  tags: { testid: TESTID },
+  tags: { testid: TESTID, date_mix: DATE_MIX },
   scenarios: {
     mixed: {
       executor: 'ramping-arrival-rate',
@@ -73,15 +80,56 @@ const locations = [
   ['Raja Ampat', 1],
   ['Toba', 1],
 ];
-const totalWeight = locations.reduce((sum, [, w]) => sum + w, 0);
-
 function pickLocation() {
-  let r = Math.random() * totalWeight;
-  for (const [name, weight] of locations) {
+  return pickWeighted(locations);
+}
+
+function pickWeighted(entries) {
+  const total = entries.reduce((sum, [, w]) => sum + w, 0);
+  let r = Math.random() * total;
+  for (const [value, weight] of entries) {
     r -= weight;
-    if (r <= 0) return name;
+    if (r <= 0) return value;
   }
-  return locations[0][0];
+  return entries[entries.length - 1][0];
+}
+
+// Real searches cluster on the next few weeks and on weekend check-ins (see
+// DATE_MIX at the top).
+// [first day ahead, last day ahead, share of searches]
+const checkInWindows = [
+  [1, 14, 0.5],
+  [15, 45, 0.3],
+  [46, 90, 0.2],
+];
+// Friday and Saturday check-ins, relative to other days.
+const weekendWeight = 3;
+// [nights, weight]
+const nightsWeights = [
+  [1, 30],
+  [2, 35],
+  [3, 20],
+  [4, 10],
+  [5, 5],
+];
+
+// [days ahead, weight]. Each window keeps its share; within a window, weekend
+// days are weighted up.
+const checkInWeights = checkInWindows.flatMap(([first, last, share]) => {
+  const days = [];
+  for (let offset = first; offset <= last; offset++) {
+    const weekday = addDays(offset).getUTCDay();
+    days.push([offset, weekday === 5 || weekday === 6 ? weekendWeight : 1]);
+  }
+  const windowWeight = days.reduce((sum, [, w]) => sum + w, 0);
+  return days.map(([offset, w]) => [offset, (share * w) / windowWeight]);
+});
+
+function pickStay() {
+  if (DATE_MIX === 'uniform') {
+    return [randInt(1, 90), randInt(1, 5)];
+  }
+  return [pickWeighted(checkInWeights), pickWeighted(nightsWeights)];
 }
 
 function randInt(min, max) {
@@ -100,8 +148,7 @@ function addDays(days) {
 }
 
 function searchUrl() {
-  const checkInOffset = randInt(1, 90);
-  const nights = randInt(1, 5);
+  const [checkInOffset, nights] = pickStay();
 
   const params = [
     `location=${encodeURIComponent(pickLocation())}`,
