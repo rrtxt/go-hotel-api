@@ -40,6 +40,30 @@ func (r *CityRepo) FindAll(ctx context.Context) ([]models.City, error) {
 	return cities, nil
 }
 
+// FindAllByNameLike returns the live cities whose name contains keyword,
+// ignoring case, ordered by id.
+func (r *CityRepo) FindAllByNameLike(ctx context.Context, keyword string) ([]models.City, error) {
+	query := `
+	SELECT
+		id,
+		name,
+		created_at,
+		updated_at
+	FROM cities
+	WHERE deleted_at IS NULL
+		AND name ILIKE $1
+	ORDER BY id
+	`
+
+	var cities []models.City
+	err := r.db.SelectContext(ctx, &cities, query, "%"+escapeLike(keyword)+"%")
+	if err != nil {
+		return nil, err
+	}
+
+	return cities, nil
+}
+
 func (r *CityRepo) FindByID(ctx context.Context, id int64) (models.City, error) {
 	query := `
 	SELECT
