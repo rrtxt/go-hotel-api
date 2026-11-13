@@ -19,34 +19,29 @@ type SearchHotelsQuery struct {
 }
 
 type HotelSearchFilter struct {
-	Location  string           `json:"location"`
-	CheckIn   string           `json:"check_in"`
-	CheckOut  string           `json:"check_out"`
-	Nights    int              `json:"nights"`
-	MinPrice  *decimal.Decimal `json:"min_price"`
-	MaxPrice  *decimal.Decimal `json:"max_price"`
-	SortOrder SortOrder        `json:"sort_order"`
-	Limit     int              `json:"limit"`
-	Offset    int              `json:"offset"`
+	CityIDs  []int64
+	CheckIn  string
+	CheckOut string
+	Nights   int
 }
 
+// HotelSearchResult is one priced hotel. A cached search stores every hotel in
+// its cities, so the JSON keys are kept short to keep cache entries small.
 type HotelSearchResult struct {
-	ID              int64           `db:"id"`
-	Name            string          `db:"name"`
-	CityID          int64           `db:"city_id"`
-	CityName        string          `db:"city_name"`
-	TotalPrice      decimal.Decimal `db:"total_price"`
-	AvgNightlyPrice decimal.Decimal `db:"avg_nightly_price"`
-	TotalCount      int64           `db:"total_count"`
+	ID              int64           `db:"id" json:"i"`
+	Name            string          `db:"name" json:"n"`
+	CityID          int64           `db:"city_id" json:"c"`
+	TotalPrice      decimal.Decimal `db:"total_price" json:"t"`
+	AvgNightlyPrice decimal.Decimal `db:"avg_nightly_price" json:"a"`
 }
 
-func (r HotelSearchResult) Response(nights int) HotelSearchResponse {
+func (r HotelSearchResult) Response(nights int, cityName string) HotelSearchResponse {
 	return HotelSearchResponse{
 		ID:   r.ID,
 		Name: r.Name,
 		City: HotelCityResponse{
 			ID:   r.CityID,
-			Name: r.CityName,
+			Name: cityName,
 		},
 		Nights:          nights,
 		AvgNightlyPrice: r.AvgNightlyPrice,

@@ -1,10 +1,12 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,14 +20,21 @@ import (
 
 const maxStayNights = 30
 
+const (
+	searchCacheTTL = 5 * time.Minute
+	// Empty results expire sooner, so newly added prices show up quickly.
+	emptySearchCacheTTL = time.Minute
+)
+
 type SearchService struct {
 	hotelRepo repository.HotelRepo
+	cityRepo  repository.CityRepo
 	cache     cache.SearchCache
 	timeout   time.Duration
 }
 
-func NewSearchService(hotelRepo repository.HotelRepo, cache cache.SearchCache, timeout time.Duration) SearchService {
-	return SearchService{hotelRepo: hotelRepo, cache: cache, timeout: timeout}
+func NewSearchService(hotelRepo repository.HotelRepo, cityRepo repository.CityRepo, cache cache.SearchCache, timeout time.Duration) SearchService {
+	return SearchService{hotelRepo: hotelRepo, cityRepo: cityRepo, cache: cache, timeout: timeout}
 }
 
 func (s *SearchService) SearchHotels(ctx context.Context, query models.SearchHotelsQuery) ([]models.HotelSearchResponse, int64, error) {
@@ -74,53 +83,122 @@ func (s *SearchService) SearchHotels(ctx context.Context, query models.SearchHot
 		sortOrder = models.SortOrderDesc
 	}
 
-	filter := models.HotelSearchFilter{
-		Location:  location,
-		CheckIn:   query.CheckIn,
-		CheckOut:  query.CheckOut,
-		Nights:    nights,
-		MinPrice:  minPrice,
-		MaxPrice:  maxPrice,
-		SortOrder: sortOrder,
-		Limit:     query.Limit,
-		Offset:    (query.Page - 1) * query.Limit,
-	}
-
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 
-	cacheData, err := s.cache.Get(ctx, query)
+	cities, err := s.cityRepo.FindAllByNameLike(ctx, location)
 	if err != nil {
-		log.Printf("Fetch cache failed: %v", err)
+		return nil, 0, searchError(ctx, fmt.Errorf("find cities: %w", err))
+	}
+	if len(cities) == 0 {
+		return []models.HotelSearchResponse{}, 0, nil
 	}
 
-	var results []models.HotelSearchResult
-	var total int64
-	if cacheData != nil {
-		results = cacheData.Results
-		total = cacheData.Count
-
-	} else {
-		results, total, err = s.hotelRepo.Search(ctx, filter)
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, 0, apperror.Timeout("search took too long, please try again").Wrap(err)
-		}
-		if err != nil {
-			return nil, 0, fmt.Errorf("search hotels: %w", err)
-		}
-
-		err := s.cache.Set(ctx, query, results, total, 300*time.Second)
-		if err != nil {
-			log.Printf("put cache failed: %v", err)
-		}
+	cityNames := make(map[int64]string, len(cities))
+	cityIDs := make([]int64, 0, len(cities))
+	for _, city := range cities {
+		cityNames[city.ID] = city.Name
+		cityIDs = append(cityIDs, city.ID)
 	}
 
-	responses := make([]models.HotelSearchResponse, 0, len(results))
-	for _, result := range results {
-		responses = append(responses, result.Response(nights))
+	hotels, err := s.pricedHotels(ctx, models.HotelSearchFilter{
+		CityIDs:  cityIDs,
+		CheckIn:  query.CheckIn,
+		CheckOut: query.CheckOut,
+		Nights:   nights,
+	})
+	if err != nil {
+		return nil, 0, searchError(ctx, fmt.Errorf("search hotels: %w", err))
+	}
+
+	hotels = filterByAvgPrice(hotels, minPrice, maxPrice)
+	if sortOrder == models.SortOrderDesc {
+		sortByAvgPriceDesc(hotels)
+	}
+
+	total := int64(len(hotels))
+	page := paginate(hotels, query.Page, query.Limit)
+
+	responses := make([]models.HotelSearchResponse, 0, len(page))
+	for _, hotel := range page {
+		responses = append(responses, hotel.Response(nights, cityNames[hotel.CityID]))
 	}
 
 	return responses, total, nil
+}
+
+// pricedHotels returns every priced hotel for the filter, sorted by average
+// nightly price ascending, from the cache when it can. Cache failures are only
+// logged: the search falls back to Postgres.
+func (s *SearchService) pricedHotels(ctx context.Context, filter models.HotelSearchFilter) ([]models.HotelSearchResult, error) {
+	key := cache.SearchKey{CityIDs: filter.CityIDs, CheckIn: filter.CheckIn, CheckOut: filter.CheckOut}
+
+	hotels, ok, err := s.cache.Get(ctx, key)
+	if err != nil {
+		log.Printf("get search cache failed: %v", err)
+	}
+	if ok {
+		return hotels, nil
+	}
+
+	hotels, err = s.hotelRepo.Search(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+
+	ttl := searchCacheTTL
+	if len(hotels) == 0 {
+		ttl = emptySearchCacheTTL
+	}
+	if err := s.cache.Set(ctx, key, hotels, ttl); err != nil {
+		log.Printf("put search cache failed: %v", err)
+	}
+
+	return hotels, nil
+}
+
+func searchError(ctx context.Context, err error) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return apperror.Timeout("search took too long, please try again").Wrap(err)
+	}
+	return err
+}
+
+func filterByAvgPrice(hotels []models.HotelSearchResult, minPrice, maxPrice *decimal.Decimal) []models.HotelSearchResult {
+	if minPrice == nil && maxPrice == nil {
+		return hotels
+	}
+
+	filtered := make([]models.HotelSearchResult, 0, len(hotels))
+	for _, hotel := range hotels {
+		if minPrice != nil && hotel.AvgNightlyPrice.LessThan(*minPrice) {
+			continue
+		}
+		if maxPrice != nil && hotel.AvgNightlyPrice.GreaterThan(*maxPrice) {
+			continue
+		}
+		filtered = append(filtered, hotel)
+	}
+	return filtered
+}
+
+// sortByAvgPriceDesc sorts by price descending while keeping ties in id order,
+// the same order the search query used for price_desc.
+func sortByAvgPriceDesc(hotels []models.HotelSearchResult) {
+	slices.SortFunc(hotels, func(a, b models.HotelSearchResult) int {
+		if c := b.AvgNightlyPrice.Cmp(a.AvgNightlyPrice); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+}
+
+func paginate(hotels []models.HotelSearchResult, page, limit int) []models.HotelSearchResult {
+	offset := (page - 1) * limit
+	if offset >= len(hotels) {
+		return nil
+	}
+	return hotels[offset:min(offset+limit, len(hotels))]
 }
 
 func parsePriceFilter(field, value string) (*decimal.Decimal, error) {
