@@ -47,9 +47,11 @@ All services run with Docker Compose (`docker-compose.yml`, project `hotel-loadt
 | ----------------- | ---------------------------------------- | --------- | ------------ | -------------------------------------- |
 | api               | built from `Dockerfile` (Go 1.26, distroless static) | 1 | 256 MB | `SERVER_MODE=release`, no request logging |
 | postgres          | `postgres:17`                            | 2         | 1536 MB      | `shm_size: 512mb`                      |
+| redis             | `redis:8-alpine` (`___`)                 | 1         | 1280 MB      | `maxmemory 1gb`, `allkeys-lru`, no persistence |
 | k6                | `grafana/k6:latest` (`___`)              | none      | none         | shares host CPU with everything else   |
 | prometheus        | `prom/prometheus:latest`                 | none      | none         | scrape interval 5s                     |
 | postgres-exporter | `prometheuscommunity/postgres-exporter`  | none      | none         | `--collector.stat_statements`          |
+| redis-exporter    | `oliver006/redis_exporter`               | none      | none         |                                        |
 | cadvisor          | `ghcr.io/google/cadvisor:v0.53.0`        | none      | none         | housekeeping 5s                        |
 | grafana           | `grafana/grafana:latest`                 | none      | none         |                                        |
 
@@ -61,7 +63,7 @@ All services run with Docker Compose (`docker-compose.yml`, project `hotel-loadt
 | `DB_MAX_IDLE_CONNS`    | 25    |
 | `DB_CONN_MAX_LIFETIME` | 5m    |
 | Middleware             | `gin.Recovery`, Prometheus metrics middleware |
-| Caching                | none  |
+| Caching                | Redis, `/search` only. Key: city ids + check-in + check-out; holds every priced hotel, sorted, filtered and paged in Go. TTL 5 min, 1 min for empty results. |
 
 ### 1.4 PostgreSQL configuration
 
@@ -164,11 +166,14 @@ SELECT min(stay_date), max(stay_date) FROM hotel_daily_prices;
 | load    | 30s → 20, 1m → 50, 1m hold 50, 1m → 100, 1m hold 100, 1m → 200, 1m hold 200, 30s → 0 | 7m |
 | stress  | 1m → 100, 2m → 400, 2m → 800, 30s → 0 | 5m30s |
 
-Profile used for this run: **___**. Overrides (`MAX_HOTEL_ID`, `BASE_URL`, …): ___
+Profile used for this run: **___**. Date mix (`DATE_MIX`, or `make loadtest dates=…`): **realistic / uniform**. Overrides (`MAX_HOTEL_ID`, `BASE_URL`, …): ___
 
 ### 3.3 Request mix
 
-- **search (80%)**: location from a weighted list (Jakarta areas weighted heaviest); check-in 1–90 days ahead, 1–5 nights;
+- **search (80%)**: location from a weighted list (Jakarta areas weighted heaviest); dates depend on `DATE_MIX`:
+  - `realistic` (default from 2026-11-13): check-in 1–14 days ahead 50%, 15–45 days 30%, 46–90 days 20%,
+    with Friday and Saturday check-ins weighted ×3; nights 1/2/3/4/5 at 30/35/20/10/5%;
+  - `uniform` (every run before 2026-11-13): check-in 1–90 days ahead and 1–5 nights, all equally likely;
   `sort=price_asc` 70% / `price_desc` 30%; page 1 80%, pages 2–5 20%; `limit=20`;
   price filter on 50% of requests (`max_price=500000` 30%, `500000–1500000` 15%, `min_price=2000000` 5%).
 - **hotel_detail (15%)**: random hotel id in `1..MAX_HOTEL_ID` (70000).
@@ -305,10 +310,10 @@ Grafana runs at http://localhost:3000. Set the time range to the test window and
 ```sh
 make docker-up
 make docker-seed            # only when the dataset changed
-make loadtest profile=___
+make loadtest profile=___ dates=realistic
 
 # Or set the test ID yourself:
-docker compose --profile loadtest run --rm -e PROFILE=___ -e TESTID=___ k6 run -o experimental-prometheus-rw search.js
+docker compose --profile loadtest run --rm -e PROFILE=___ -e DATE_MIX=realistic -e TESTID=___ k6 run -o experimental-prometheus-rw search.js
 ```
 
 ### B. Query plan for search (optional)
