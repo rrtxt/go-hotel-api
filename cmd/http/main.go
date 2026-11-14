@@ -19,8 +19,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// How long a city created, renamed or deleted through the API can take to show
+// up in search.
+const cityCacheRefreshInterval = time.Minute
+
 func main() {
 	conf := config.InitConfig()
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
 	db, err := config.Connect(*conf.DB)
 	if err != nil {
@@ -72,8 +79,17 @@ func main() {
 	hotelPriceHandler.RegisterRoutes(&router.RouterGroup)
 
 	// Search
+	cityCache := cache.NewCityCache(cityRepo)
+	loadCtx, cancelLoad := context.WithTimeout(ctx, 10*time.Second)
+	err = cityCache.Load(loadCtx)
+	cancelLoad()
+	if err != nil {
+		log.Fatal("Failed to load city cache: ", err)
+	}
+	go cityCache.Refresh(ctx, cityCacheRefreshInterval)
+
 	searchCache := cache.NewSearchCache(redis)
-	searchService := service.NewSearchService(hotelRepo, cityRepo, searchCache, conf.Server.SearchTimeout)
+	searchService := service.NewSearchService(hotelRepo, cityCache, searchCache, conf.Server.SearchTimeout)
 	searchHandler := handler.NewSearchHandler(searchService)
 	searchHandler.RegisterRoutes(&router.RouterGroup)
 
@@ -90,9 +106,6 @@ func main() {
 		WriteTimeout: conf.Server.WriteTimeout,
 		IdleTimeout:  conf.Server.IdleTimeout,
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	go func() {
 		log.Printf("Server listening on %s (mode=%s)", server.Addr, conf.Server.Mode)

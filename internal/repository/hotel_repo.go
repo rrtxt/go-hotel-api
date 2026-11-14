@@ -264,10 +264,6 @@ func (r *HotelRepo) Search(ctx context.Context, filter models.HotelSearchFilter)
 	return results, nil
 }
 
-func escapeLike(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
-}
-
 func mapHotelWriteError(err error) error {
 	var pqErr *pq.Error
 	if errors.As(err, &pqErr) && pqErr.Code == pqForeignKeyViolation {

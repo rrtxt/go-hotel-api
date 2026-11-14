@@ -28,13 +28,13 @@ const (
 
 type SearchService struct {
 	hotelRepo repository.HotelRepo
-	cityRepo  repository.CityRepo
+	cities    *cache.CityCache
 	cache     cache.SearchCache
 	timeout   time.Duration
 }
 
-func NewSearchService(hotelRepo repository.HotelRepo, cityRepo repository.CityRepo, cache cache.SearchCache, timeout time.Duration) SearchService {
-	return SearchService{hotelRepo: hotelRepo, cityRepo: cityRepo, cache: cache, timeout: timeout}
+func NewSearchService(hotelRepo repository.HotelRepo, cities *cache.CityCache, cache cache.SearchCache, timeout time.Duration) SearchService {
+	return SearchService{hotelRepo: hotelRepo, cities: cities, cache: cache, timeout: timeout}
 }
 
 func (s *SearchService) SearchHotels(ctx context.Context, query models.SearchHotelsQuery) ([]models.HotelSearchResponse, int64, error) {
@@ -83,16 +83,13 @@ func (s *SearchService) SearchHotels(ctx context.Context, query models.SearchHot
 		sortOrder = models.SortOrderDesc
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, s.timeout)
-	defer cancel()
-
-	cities, err := s.cityRepo.FindAllByNameLike(ctx, location)
-	if err != nil {
-		return nil, 0, searchError(ctx, fmt.Errorf("find cities: %w", err))
-	}
+	cities := s.cities.FindAllByNameLike(location)
 	if len(cities) == 0 {
 		return []models.HotelSearchResponse{}, 0, nil
 	}
+
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
 
 	cityNames := make(map[int64]string, len(cities))
 	cityIDs := make([]int64, 0, len(cities))
