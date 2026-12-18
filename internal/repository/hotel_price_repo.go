@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"rrtxt/go-hotel-api/internal/apperror"
 	"rrtxt/go-hotel-api/internal/models"
 
+	"github.com/guregu/null/v5"
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
 	"github.com/shopspring/decimal"
@@ -21,24 +23,53 @@ func NewHotelPriceRepo(db *sqlx.DB) HotelPriceRepo {
 	return HotelPriceRepo{db: db}
 }
 
+// FindByDateRange returns a live hotel's prices, or not found when the hotel is
+// missing or deleted. The hotel check shares the query: a live hotel with no
+// prices in range comes back as one row without a stay date.
 func (r *HotelPriceRepo) FindByDateRange(ctx context.Context, hotelID int64, from, to string) ([]models.HotelDailyPrice, error) {
 	query := `
 	SELECT
-		hotel_id,
-		stay_date,
-		price,
-		created_at,
-		updated_at
-	FROM hotel_daily_prices
-	WHERE hotel_id = $1
-		AND stay_date BETWEEN $2::date AND $3::date
-	ORDER BY stay_date
+		h.id AS hotel_id,
+		p.stay_date,
+		p.price,
+		p.created_at,
+		p.updated_at
+	FROM hotels h
+	LEFT JOIN hotel_daily_prices p
+		ON p.hotel_id = h.id
+		AND p.stay_date BETWEEN $2::date AND $3::date
+	WHERE h.id = $1
+		AND h.deleted_at IS NULL
+	ORDER BY p.stay_date
 	`
 
-	var prices []models.HotelDailyPrice
-	err := r.db.SelectContext(ctx, &prices, query, hotelID, from, to)
+	var rows []struct {
+		HotelID   int64               `db:"hotel_id"`
+		StayDate  *time.Time          `db:"stay_date"`
+		Price     decimal.NullDecimal `db:"price"`
+		CreatedAt *time.Time          `db:"created_at"`
+		UpdatedAt null.Time           `db:"updated_at"`
+	}
+	err := r.db.SelectContext(ctx, &rows, query, hotelID, from, to)
 	if err != nil {
 		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, apperror.NotFound("hotel not found")
+	}
+
+	prices := make([]models.HotelDailyPrice, 0, len(rows))
+	for _, row := range rows {
+		if row.StayDate == nil {
+			continue
+		}
+		prices = append(prices, models.HotelDailyPrice{
+			HotelID:   row.HotelID,
+			StayDate:  *row.StayDate,
+			Price:     row.Price.Decimal,
+			CreatedAt: *row.CreatedAt,
+			UpdatedAt: row.UpdatedAt,
+		})
 	}
 
 	return prices, nil

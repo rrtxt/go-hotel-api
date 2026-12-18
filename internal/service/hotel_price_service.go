@@ -51,10 +51,6 @@ func (s *HotelPriceService) Get(ctx context.Context, hotelID int64, query models
 		return nil, err
 	}
 
-	if _, err := s.hotelRepo.FindByID(ctx, hotelID); err != nil {
-		return nil, fmt.Errorf("get prices for hotel %d: %w", hotelID, err)
-	}
-
 	prices, err := s.repo.FindByDateRange(ctx, hotelID, from.Format(models.DateLayout), to.Format(models.DateLayout))
 	if err != nil {
 		return nil, fmt.Errorf("get prices for hotel %d: %w", hotelID, err)
