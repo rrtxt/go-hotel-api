@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"rrtxt/go-hotel-api/internal/models"
 )
@@ -40,5 +41,22 @@ func TestDecodeNightPricesRejectsTruncatedEntry(t *testing.T) {
 	_, err := decodeNightPrices(data[:len(data)-1])
 	if !errors.Is(err, errCorruptEntry) {
 		t.Errorf("err = %v, want errCorruptEntry", err)
+	}
+}
+
+func TestJitterStaysWithinTwentyPercent(t *testing.T) {
+	const ttl = 5 * time.Minute
+	minTTL, maxTTL := ttl*4/5, ttl*6/5
+
+	seen := map[time.Duration]bool{}
+	for range 1000 {
+		got := jitter(ttl)
+		if got < minTTL || got > maxTTL {
+			t.Fatalf("jitter(%v) = %v, want within [%v, %v]", ttl, got, minTTL, maxTTL)
+		}
+		seen[got] = true
+	}
+	if len(seen) < 2 {
+		t.Errorf("jitter(%v) returned the same value 1000 times", ttl)
 	}
 }

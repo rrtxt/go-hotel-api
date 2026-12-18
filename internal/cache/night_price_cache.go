@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"strconv"
 	"time"
 
@@ -75,13 +76,23 @@ func (c *NightPriceCache) SetMany(ctx context.Context, entries map[NightKey][]mo
 		if len(prices) == 0 {
 			entryTTL = emptyTTL
 		}
-		pipe.Set(ctx, key.String(), encodeNightPrices(prices), entryTTL)
+		pipe.Set(ctx, key.String(), encodeNightPrices(prices), jitter(entryTTL))
 	}
 
 	if _, err := pipe.Exec(ctx); err != nil {
 		return fmt.Errorf("set cache: %w", err)
 	}
 	return nil
+}
+
+// jitter spreads ttl by ±20%, so entries written together don't all expire
+// together and send their refills to Postgres at once.
+func jitter(ttl time.Duration) time.Duration {
+	spread := ttl / 5
+	if spread <= 0 {
+		return ttl
+	}
+	return ttl - spread + rand.N(2*spread+1)
 }
 
 // encodeNightPrices packs prices, sorted by hotel id, as varint pairs of
