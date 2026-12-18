@@ -30,3 +30,4 @@ docker compose exec postgres psql -U postgres -d hotel-api -c "SELECT pg_stat_st
 | Date | Profile | Commit | Verdict | Report |
 | ---- | ------- | ------ | ------- | ------ |
 | 2026-10-10 | smoke | `0a264f8` | ❌ FAIL | [2026-10-10-smoke.md](2026-10-10-smoke.md) |
+| 2026-12-18 | load | `7ae8b35` + uncommitted | ❌ FAIL (only hotel_prices p95 140 ms) | [2026-12-18-load.md](2026-12-18-load.md) |
