@@ -24,13 +24,18 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	Host          string
-	Port          string
-	Mode          string
-	ReadTimeout   time.Duration
-	WriteTimeout  time.Duration
-	IdleTimeout   time.Duration
-	SearchTimeout time.Duration
+	Host         string
+	Port         string
+	Mode         string
+	ReadTimeout  time.Duration
+	WriteTimeout time.Duration
+	IdleTimeout  time.Duration
+	// RequestTimeout must be below WriteTimeout.
+	RequestTimeout time.Duration
+	SearchTimeout  time.Duration
+	// SearchMaxDBQueries leaves the rest of the pool to other endpoints.
+	SearchMaxDBQueries int
+	SearchQueueTimeout time.Duration
 }
 
 func (c ServerConfig) Addr() string {
@@ -72,13 +77,16 @@ func InitConfig() Config {
 	}
 
 	serverConf := ServerConfig{
-		Host:          getEnv("SERVER_HOST", ""),
-		Port:          getEnv("SERVER_PORT", "8080"),
-		Mode:          getEnv("SERVER_MODE", gin.DebugMode),
-		ReadTimeout:   getEnvDuration("SERVER_READ_TIMEOUT", 10*time.Second),
-		WriteTimeout:  getEnvDuration("SERVER_WRITE_TIMEOUT", 10*time.Second),
-		IdleTimeout:   getEnvDuration("SERVER_IDLE_TIMEOUT", 60*time.Second),
-		SearchTimeout: getEnvDuration("SEARCH_TIMEOUT", 5*time.Second),
+		Host:               getEnv("SERVER_HOST", ""),
+		Port:               getEnv("SERVER_PORT", "8080"),
+		Mode:               getEnv("SERVER_MODE", gin.DebugMode),
+		ReadTimeout:        getEnvDuration("SERVER_READ_TIMEOUT", 10*time.Second),
+		WriteTimeout:       getEnvDuration("SERVER_WRITE_TIMEOUT", 10*time.Second),
+		IdleTimeout:        getEnvDuration("SERVER_IDLE_TIMEOUT", 60*time.Second),
+		RequestTimeout:     getEnvDuration("REQUEST_TIMEOUT", 5*time.Second),
+		SearchTimeout:      getEnvDuration("SEARCH_TIMEOUT", 5*time.Second),
+		SearchMaxDBQueries: getEnvInt("SEARCH_MAX_DB_QUERIES", 12),
+		SearchQueueTimeout: getEnvDuration("SEARCH_QUEUE_TIMEOUT", time.Second),
 	}
 
 	switch serverConf.Mode {
@@ -87,8 +95,16 @@ func InitConfig() Config {
 		log.Fatalf("Invalid SERVER_MODE %q: must be one of debug, release, test", serverConf.Mode)
 	}
 
-	if serverConf.SearchTimeout <= 0 || serverConf.SearchTimeout >= serverConf.WriteTimeout {
-		log.Fatalf("Invalid SEARCH_TIMEOUT %s: must be greater than 0 and less than SERVER_WRITE_TIMEOUT (%s)", serverConf.SearchTimeout, serverConf.WriteTimeout)
+	if serverConf.RequestTimeout <= 0 || serverConf.RequestTimeout >= serverConf.WriteTimeout {
+		log.Fatalf("Invalid REQUEST_TIMEOUT %s: must be greater than 0 and less than SERVER_WRITE_TIMEOUT (%s)", serverConf.RequestTimeout, serverConf.WriteTimeout)
+	}
+
+	if serverConf.SearchTimeout <= 0 || serverConf.SearchTimeout > serverConf.RequestTimeout {
+		log.Fatalf("Invalid SEARCH_TIMEOUT %s: must be greater than 0 and at most REQUEST_TIMEOUT (%s)", serverConf.SearchTimeout, serverConf.RequestTimeout)
+	}
+
+	if serverConf.SearchQueueTimeout <= 0 || serverConf.SearchQueueTimeout >= serverConf.SearchTimeout {
+		log.Fatalf("Invalid SEARCH_QUEUE_TIMEOUT %s: must be greater than 0 and less than SEARCH_TIMEOUT (%s)", serverConf.SearchQueueTimeout, serverConf.SearchTimeout)
 	}
 
 	dbconf := DBConfig{
@@ -101,6 +117,11 @@ func InitConfig() Config {
 		MaxOpenConns:    getEnvInt("DB_MAX_OPEN_CONNS", 25),
 		MaxIdleConns:    getEnvInt("DB_MAX_IDLE_CONNS", 25),
 		ConnMaxLifetime: getEnvDuration("DB_CONN_MAX_LIFETIME", 5*time.Minute),
+	}
+
+	// 0 means an unlimited pool, which has no share to protect.
+	if serverConf.SearchMaxDBQueries < 1 || (dbconf.MaxOpenConns > 0 && serverConf.SearchMaxDBQueries >= dbconf.MaxOpenConns) {
+		log.Fatalf("Invalid SEARCH_MAX_DB_QUERIES %d: must be at least 1 and less than DB_MAX_OPEN_CONNS (%d)", serverConf.SearchMaxDBQueries, dbconf.MaxOpenConns)
 	}
 
 	// The cache is optional, so keep its timeouts short: a dead Redis must not

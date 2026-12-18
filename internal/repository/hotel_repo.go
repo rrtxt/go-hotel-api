@@ -224,44 +224,48 @@ func (r *HotelRepo) SoftDelete(ctx context.Context, id int64) error {
 	return nil
 }
 
-// Search returns every hotel in the given cities that has a price for each
-// night of the stay, ordered by average nightly price and then id. Price
-// filters, sort direction and pagination are left to the caller, so one
-// result set can be cached and reused for all of them.
-func (r *HotelRepo) Search(ctx context.Context, filter models.HotelSearchFilter) ([]models.HotelSearchResult, error) {
+func (r *HotelRepo) FindAllNames(ctx context.Context) ([]models.HotelName, error) {
 	query := `
 	SELECT
-		h.id,
-		h.name,
-		h.city_id,
-		SUM(p.price) AS total_price,
-		ROUND(SUM(p.price) / COUNT(*), 2) AS avg_nightly_price
-	FROM hotels h
-	JOIN hotel_daily_prices p
-		ON p.hotel_id = h.id
-		AND p.stay_date >= $2::date
-		AND p.stay_date < $3::date
-	WHERE h.city_id = ANY($1)
-		AND h.deleted_at IS NULL
-	GROUP BY h.id
-	HAVING COUNT(*) = $4
-	ORDER BY avg_nightly_price ASC, h.id ASC
+		id,
+		name
+	FROM hotels
+	WHERE deleted_at IS NULL
 	`
 
-	args := []any{
-		pq.Array(filter.CityIDs),
-		filter.CheckIn,
-		filter.CheckOut,
-		filter.Nights,
-	}
-
-	var results []models.HotelSearchResult
-	err := r.db.SelectContext(ctx, &results, query, args...)
+	var hotels []models.HotelName
+	err := r.db.SelectContext(ctx, &hotels, query)
 	if err != nil {
 		return nil, err
 	}
 
-	return results, nil
+	return hotels, nil
+}
+
+// NightPrices returns prices in minor units, unordered: search sorts them in
+// Go to keep that work off Postgres.
+func (r *HotelRepo) NightPrices(ctx context.Context, cityIDs []int64, dates []string) ([]models.CityNightPrice, error) {
+	query := `
+	SELECT
+		h.city_id,
+		h.id AS hotel_id,
+		to_char(p.stay_date, 'YYYY-MM-DD') AS stay_date,
+		(p.price * 100)::bigint AS price
+	FROM hotels h
+	JOIN hotel_daily_prices p
+		ON p.hotel_id = h.id
+		AND p.stay_date = ANY($2::date[])
+	WHERE h.city_id = ANY($1)
+		AND h.deleted_at IS NULL
+	`
+
+	var prices []models.CityNightPrice
+	err := r.db.SelectContext(ctx, &prices, query, pq.Array(cityIDs), pq.Array(dates))
+	if err != nil {
+		return nil, err
+	}
+
+	return prices, nil
 }
 
 func mapHotelWriteError(err error) error {

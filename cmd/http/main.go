@@ -13,15 +13,18 @@ import (
 	"rrtxt/go-hotel-api/internal/config"
 	"rrtxt/go-hotel-api/internal/handler"
 	"rrtxt/go-hotel-api/internal/metrics"
+	"rrtxt/go-hotel-api/internal/middleware"
 	"rrtxt/go-hotel-api/internal/repository"
 	"rrtxt/go-hotel-api/internal/service"
 
 	"github.com/gin-gonic/gin"
 )
 
-// How long a city created, renamed or deleted through the API can take to show
-// up in search.
-const cityCacheRefreshInterval = time.Minute
+// How long city and hotel changes take to reach search.
+const (
+	cityCacheRefreshInterval  = time.Minute
+	hotelCacheRefreshInterval = time.Minute
+)
 
 func main() {
 	conf := config.InitConfig()
@@ -46,7 +49,7 @@ func main() {
 	if conf.Server.Mode == gin.DebugMode {
 		router.Use(gin.Logger())
 	}
-	router.Use(gin.Recovery(), metrics.Middleware())
+	router.Use(gin.Recovery(), metrics.Middleware(), middleware.Timeout(conf.Server.RequestTimeout))
 
 	router.GET("/metrics", metrics.Handler())
 	router.GET("/healthz", func(c *gin.Context) {
@@ -88,8 +91,21 @@ func main() {
 	}
 	go cityCache.Refresh(ctx, cityCacheRefreshInterval)
 
-	searchCache := cache.NewSearchCache(redis)
-	searchService := service.NewSearchService(hotelRepo, cityCache, searchCache, conf.Server.SearchTimeout)
+	hotelCache := cache.NewHotelCache(hotelRepo)
+	loadCtx, cancelLoad = context.WithTimeout(ctx, 10*time.Second)
+	err = hotelCache.Load(loadCtx)
+	cancelLoad()
+	if err != nil {
+		log.Fatal("Failed to load hotel cache: ", err)
+	}
+	go hotelCache.Refresh(ctx, hotelCacheRefreshInterval)
+
+	nightPriceCache := cache.NewNightPriceCache(redis)
+	searchService := service.NewSearchService(hotelRepo, cityCache, hotelCache, nightPriceCache, service.SearchLimits{
+		Timeout:      conf.Server.SearchTimeout,
+		MaxDBQueries: conf.Server.SearchMaxDBQueries,
+		QueueTimeout: conf.Server.SearchQueueTimeout,
+	})
 	searchHandler := handler.NewSearchHandler(searchService)
 	searchHandler.RegisterRoutes(&router.RouterGroup)
 

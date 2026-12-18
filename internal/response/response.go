@@ -1,6 +1,7 @@
 package response
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -9,6 +10,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+// statusClientClosedRequest is nginx's status for a client that disconnected.
+const statusClientClosedRequest = 499
 
 // Envelope is the shape of every API response.
 type Envelope struct {
@@ -58,11 +62,20 @@ func Paginated(c *gin.Context, data any, meta *Meta) {
 
 // Error writes err as an error response. *apperror.AppError values use their
 // own status and message; any other error is logged and returned as a
-// generic 500 so internal details never leak to clients.
+// generic 500 so internal details never leak to clients. If the request's
+// context ended, it returns 503 on a deadline or an unlogged 499 on a cancel.
 func Error(c *gin.Context, err error) {
 	var appErr *apperror.AppError
 	if !errors.As(err, &appErr) || appErr.Status == 0 {
-		appErr = apperror.Internal(err)
+		switch ctxErr := c.Request.Context().Err(); {
+		case errors.Is(ctxErr, context.DeadlineExceeded):
+			appErr = apperror.Timeout("request took too long, please try again").Wrap(err)
+		case errors.Is(ctxErr, context.Canceled):
+			c.AbortWithStatus(statusClientClosedRequest)
+			return
+		default:
+			appErr = apperror.Internal(err)
+		}
 	}
 
 	if appErr.Status >= http.StatusInternalServerError {

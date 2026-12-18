@@ -51,6 +51,10 @@ func (c *CityCache) Load(ctx context.Context) error {
 // Refresh reloads the snapshot every interval until ctx is done. A failed
 // reload is logged and the previous snapshot stays in use.
 func (c *CityCache) Refresh(ctx context.Context, interval time.Duration) {
+	refreshEvery(ctx, interval, "city", c.Load)
+}
+
+func refreshEvery(ctx context.Context, interval time.Duration, name string, load func(context.Context) error) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
@@ -60,8 +64,8 @@ func (c *CityCache) Refresh(ctx context.Context, interval time.Duration) {
 			return
 		case <-ticker.C:
 			loadCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			if err := c.Load(loadCtx); err != nil {
-				log.Printf("refresh city cache failed: %v", err)
+			if err := load(loadCtx); err != nil {
+				log.Printf("refresh %s cache failed: %v", name, err)
 			}
 			cancel()
 		}

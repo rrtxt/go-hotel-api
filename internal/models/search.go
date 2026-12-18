@@ -18,35 +18,17 @@ type SearchHotelsQuery struct {
 	Limit    int    `form:"limit,default=20" binding:"gte=1,lte=100"`
 }
 
-type HotelSearchFilter struct {
-	CityIDs  []int64
-	CheckIn  string
-	CheckOut string
-	Nights   int
+// NightPrice is one hotel's price for one night, in minor units (cents).
+type NightPrice struct {
+	HotelID int64
+	Price   int64
 }
 
-// HotelSearchResult is one priced hotel. A cached search stores every hotel in
-// its cities, so the JSON keys are kept short to keep cache entries small.
-type HotelSearchResult struct {
-	ID              int64           `db:"id" json:"i"`
-	Name            string          `db:"name" json:"n"`
-	CityID          int64           `db:"city_id" json:"c"`
-	TotalPrice      decimal.Decimal `db:"total_price" json:"t"`
-	AvgNightlyPrice decimal.Decimal `db:"avg_nightly_price" json:"a"`
-}
-
-func (r HotelSearchResult) Response(nights int, cityName string) HotelSearchResponse {
-	return HotelSearchResponse{
-		ID:   r.ID,
-		Name: r.Name,
-		City: HotelCityResponse{
-			ID:   r.CityID,
-			Name: cityName,
-		},
-		Nights:          nights,
-		AvgNightlyPrice: r.AvgNightlyPrice,
-		TotalPrice:      r.TotalPrice,
-	}
+type CityNightPrice struct {
+	CityID   int64  `db:"city_id"`
+	HotelID  int64  `db:"hotel_id"`
+	StayDate string `db:"stay_date"`
+	Price    int64  `db:"price"`
 }
 
 type HotelSearchResponse struct {
